@@ -69,6 +69,14 @@ const MAX_FOOD = 24;
 const params = new URLSearchParams(location.search);
 const FORCE_CPU = params.has('cpu');
 
+// GoatCounter: safe no-throw helper. Throttle repeats of the same name to ≥5s.
+const _gcLast = Object.create(null);
+function gcEvent(name){ try{ const now = Date.now(); if (_gcLast[name] && now - _gcLast[name] < 5000) return; _gcLast[name] = now; if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({path:name,title:name,event:true}); } catch(e){} }
+// visible-time buckets, once per visit, only while the tab is visible
+(function(){ const marks = [30, 60, 180], fired = Object.create(null); let acc = 0, t0 = document.visibilityState === 'visible' ? performance.now() : 0;
+  function pulse(){ const now = performance.now(); if (document.visibilityState === 'visible'){ if (t0) acc += (now - t0) / 1000; t0 = now; for (const s of marks) if (!fired[s] && acc >= s){ fired[s] = 1; gcEvent('engaged-' + s + 's'); } } else t0 = 0; if (!fired[180]) setTimeout(pulse, 500); }
+  document.addEventListener('visibilitychange', pulse); setTimeout(pulse, 500); })();
+
 // ---------- small seeded RNG ----------
 function rng(seed){ let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
@@ -159,9 +167,11 @@ function forageDefaultFoodPositions(W, H){
 }
 function forageDropDefaultFoods(c){
   if (!c || (c.food && c.food.length)) return;
-  for (const [x, y] of forageDefaultFoodPositions(c.W, c.H)){
+  c._gcDefaultFoods = 1;
+  try { for (const [x, y] of forageDefaultFoodPositions(c.W, c.H)){
     const n = c.food.length; c.def.click(c, x, y);
     if (c.food.length === n && c.food.length < MAX_FOOD) c.food.push([x, y]); }
+  } finally { c._gcDefaultFoods = 0; }
 }
 
 // ---------- experiment definitions ----------
@@ -173,7 +183,7 @@ const EXPERIMENTS = [
     model:{},
     // three default foods at close / mid / far (25 / 50 / 80 % of the min half-dimension), dropped via click()
     setup(c){ c.rngSeed = 5; c.seed = [c.W * 0.5, c.H * 0.5]; c.food = []; c.pendingDefaultFoods = true; },
-    click(c, x, y){ if (typeof forageClick === 'function' && forageClick(c, x, y)) return; if (c.food.length < MAX_FOOD) c.food.push([x, y]); else c.food.shift(), c.food.push([x, y]); },
+    click(c, x, y){ if (typeof forageClick === 'function' && forageClick(c, x, y)) return; if (c.food.length < MAX_FOOD) c.food.push([x, y]); else c.food.shift(), c.food.push([x, y]); if (!c._gcDefaultFoods) gcEvent('food-drop'); },
     readout(c){ const m = c.m, s = c.stats || {};
       const ph = s.phase || 'explore phase'; if (c.subEl && c.subEl.textContent !== ph) c.subEl.textContent = ph;
       if (typeof forageUI === 'function') forageUI(c); const nf = s.nf == null ? c.food.length : s.nf;
@@ -2047,7 +2057,7 @@ function bodyClump(sx, sy, fr, t, jg = -1){ const out = [], base = FPAL.body, sw
 // wobbles the orbs and swells the orbs slightly and plays the bass click. Returns true when consumed.
 function forageClick(c, x, y){ const net = c.engine && c.engine.net; if (!net || !net.taps || !c.seed) return false;
   const fr = (c.m.poolR || 3.2) * net.vs; if (Math.hypot(x - c.seed[0], y - c.seed[1]) > Math.max(2.4 * fr, 14)) return false;
-  net.tap(net.tick, c.m); if (typeof sfx === 'function') sfx('centre'); return true; }
+  net.tap(net.tick, c.m); if (typeof sfx === 'function') sfx('centre'); gcEvent('center-tap'); return true; }
 
 // ---------------- Canvas2D fallback (same model, layered strokes) ----------------
 class ForageCPU {
@@ -2190,7 +2200,7 @@ const FUI_AUDIO = { ctx: null, last: 0, mute: false };
 // LABELS ●/○ (control bar radio): off hides the food callouts/chips and their leaders; hovering a food (or its label) still expands it, with the click
 const FUI_LBL = { on: true };
 if (typeof window !== 'undefined') window.addEventListener('pointerdown', function unlock(){ try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  if (!FUI_AUDIO.ctx) FUI_AUDIO.ctx = new AC(); if (FUI_AUDIO.ctx.state === 'suspended') FUI_AUDIO.ctx.resume(); } catch (e){ console.warn('[forage sfx] audio unlock failed:', e); } }, { passive: true, capture: true }); // capture: the control bar stops pointerdown propagation, so a first click on SOUND/LABELS/RESET still unlocks
+  const first = !FUI_AUDIO.ctx; if (!FUI_AUDIO.ctx) FUI_AUDIO.ctx = new AC(); if (FUI_AUDIO.ctx.state === 'suspended') FUI_AUDIO.ctx.resume(); if (first) gcEvent('sound-on'); } catch (e){ console.warn('[forage sfx] audio unlock failed:', e); } }, { passive: true, capture: true }); // capture: the control bar stops pointerdown propagation, so a first click on SOUND/LABELS/RESET still unlocks
 // ===== FORAGE SFX: slime-mold sound set (Nov 10 2026; replaces the old bass click) =====
 // All synthesized with Web Audio, no files. Uses the AudioContext that the first pointerdown creates/resumes (FUI_AUDIO.ctx), so nothing
 // can play before the first user gesture; SOUND OFF (FUI_AUDIO.mute) blocks new sounds, stops the search bed and fades the master bus
@@ -2335,11 +2345,15 @@ function fuiBar(c, U){ const V = c.ctlV || (c.ctlV = {}); for (const [, k, , , d
     '<span class="sep"></span><button data-a="lbl">LABELS ●</button><button data-a="snd">SOUND ON</button><button data-a="rst">RESET</button>';
   el.addEventListener('pointerdown', ev => ev.stopPropagation()); el.addEventListener('click', ev => ev.stopPropagation());
   el.addEventListener('input', ev => { const k = ev.target.dataset && ev.target.dataset.k; if (!k) return; const C = U.c || c; sfx('slider'); C.ctlV[k] = +ev.target.value; el.querySelector(`[data-v="${k}"]`).textContent = (+ev.target.value).toFixed(2); fuiApply(C); });
+  { const arm = Object.create(null), names = Object.fromEntries(FUI_CTL.map(([n, k]) => [k, 'slider-' + n.toLowerCase()]));
+    const fire = ev => { const k = ev.target && ev.target.dataset && ev.target.dataset.k; if (!k || !arm[k]) return; arm[k] = 0; gcEvent(names[k] || ('slider-' + k)); };
+    el.addEventListener('input', ev => { const k = ev.target.dataset && ev.target.dataset.k; if (k) arm[k] = 1; });
+    el.addEventListener('change', fire); el.addEventListener('pointerup', fire, true); }
   const snd = el.querySelector('[data-a="snd"]'), sync = () => { snd.textContent = FUI_AUDIO.mute ? 'SOUND OFF' : 'SOUND ON'; snd.classList.toggle('off', FUI_AUDIO.mute); };
   snd.addEventListener('click', () => { sfxSetMute(!FUI_AUDIO.mute); sync(); }); sync();
   const lbl = el.querySelector('[data-a="lbl"]'), lsync = () => { lbl.textContent = FUI_LBL.on ? 'LABELS ●' : 'LABELS ○'; lbl.classList.toggle('off', !FUI_LBL.on); lbl.setAttribute('aria-pressed', FUI_LBL.on); };
   lbl.addEventListener('click', () => { FUI_LBL.on = !FUI_LBL.on; lsync(); { const C = U.c || c, fs = C.food || []; sfx(FUI_LBL.on ? 'uiopen' : 'uiclose', fs.length ? fs.reduce((a, f) => a + f[0], 0) / fs.length : C.W / 2, C.W); } U.fr = 0; for (const b of U.boxes.values()) b.w = 0; if (U.c) forageUI(U.c); }); lsync();
-  el.querySelector('[data-a="rst"]').addEventListener('click', () => { const C = U.c || c; sfxBedStop(); sfx('reset'); C.reset(); fuiApply(C); });
+  el.querySelector('[data-a="rst"]').addEventListener('click', () => { const C = U.c || c; sfxBedStop(); sfx('reset'); C.reset(); fuiApply(C); gcEvent('reset'); });
   U.root.appendChild(el); return el; }
 const p4 = v => String(Math.max(0, Math.round(v))).padStart(4, '0');
 // bottom stacking: when the control bar would overlap the card's bottom-left hint or bottom-right readout (narrow / tall viewports),
@@ -2572,7 +2586,7 @@ if (WARM) cards.forEach(c => { for (let i = 0; i < WARM; i++){ c.depNow = c.p.de
 
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => cards.forEach(c => c.layout()), 200); });
 addEventListener('keydown', e => {
-  if (e.key === 'r' || e.key === 'R'){ (Card.active ? [Card.active] : cards).forEach(c => c.reset()); }
+  if (e.key === 'r' || e.key === 'R'){ (Card.active ? [Card.active] : cards).forEach(c => c.reset()); gcEvent('reset'); }
   if (e.key === ' '){ paused = !paused; e.preventDefault(); }
 });
 
@@ -2593,5 +2607,6 @@ window.__physarum = { cards, get mode(){ return useCPU ? 'canvas2d' : 'webgl2'; 
   inactive(){ Card.setActive(null); cards.forEach(c => { c.activeAmt = 0; }); },
   stop(){ paused = true; } };
 </script>
+<script data-goatcounter="https://slimelab42.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
