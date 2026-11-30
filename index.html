@@ -2296,7 +2296,7 @@ function fuiBlip(up = 1, x, W){ sfx(up ? 'uiopen' : 'uiclose', x, W); }
 const FUI_STEPS = ['FOOD DROPPED', 'SCENT EMITTING', 'SCENT DETECTED', 'GROWING TOWARD', 'CONTACT', 'NETWORK ADAPTING', 'LINKED'];
 // one-line control bar (bottom centre, lab hairline style). Values live on the card (c.ctlV) because Card.reset() rebuilds c.m;
 // they are re-applied onto c.m on every input and every forageUI pass (multiplying the per-model base values captured per c.m).
-const FUI_CTL = [['SPEED', 'ticks', .25, 3, 1], ['SCENT', 'scR', .4, 2, 1], ['GROWTH', 'growK', .25, 3, 1], ['PULSE', 'pulseK', 0, 2, 1], ['GLOW', 'bloom', 0, 2, 1]];
+const FUI_CTL = [['SPEED', 'ticks', .25, 3, .6], ['SCENT', 'scR', .4, 2, .6], ['GROWTH', 'growK', .25, 3, 1], ['PULSE', 'pulseK', 0, 2, 1], ['GLOW', 'bloom', 0, 2, 1]];
 function fuiApply(c){ const m = c.m, V = c.ctlV; if (!m || !V) return; if (c.ctlM !== m){ c.ctlM = m; c.ctlB = {}; for (const [, k] of FUI_CTL) c.ctlB[k] = m[k] == null ? 1 : m[k]; }
   for (const [, k] of FUI_CTL) m[k] = c.ctlB[k] * V[k]; }
 function fuiBar(c, U){ const V = c.ctlV || (c.ctlV = {}); for (const [, k, , , d] of FUI_CTL) if (V[k] == null) V[k] = d;
