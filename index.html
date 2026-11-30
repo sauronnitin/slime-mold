@@ -131,6 +131,39 @@ function buildMaze(W, H){
   return { mask, start: center(0, rows - 1), end: center(cols - 1, 0) };
 }
 
+// default forage foods: close / mid / far at 25 / 50 / 80 % of the distance from the body
+// (canvas centre) to the nearest edge, 120° apart. The trio is rotated so the points stay
+// clear of the header, event log, hint, readout and (when wide enough) the control bar.
+// forageDropDefaultFoods uses the same click() path as a user drop (labels, log, scent, sound).
+function forageDefaultFoodPositions(W, H){
+  const cx = W * .5, cy = H * .5, R = Math.min(W, H) / 2, frac = [.25, .5, .8], pad = 16;
+  const rects = [{ x: 0, y: H - 110, w: Math.min(W, 620), h: 110 }, { x: 0, y: 0, w: Math.min(W, 300), h: 150 },
+    { x: W - 160, y: H - 44, w: 160, h: 44 }, { x: W - 220, y: 0, w: 220, h: 44 }];
+  if (W >= 640) rects.push({ x: W / 2 - 340, y: 0, w: 680, h: 78 });
+  const clear = (x, y) => {
+    if (x < 18 || y < 18 || x > W - 18 || y > H - 18) return -1e3;
+    let d = Math.min(x, y, W - x, H - y);
+    for (const r of rects){
+      const hit = x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
+      if (hit) return -1e3 + Math.min(x - r.x, r.x + r.w - x, y - r.y, r.y + r.h - y);
+      const dx = Math.max(r.x - x, 0, x - (r.x + r.w)), dy = Math.max(r.y - y, 0, y - (r.y + r.h));
+      d = Math.min(d, Math.hypot(dx, dy)); }
+    return d; };
+  let bestA = .35, bestS = -1e18;
+  for (let i = 0; i < 72; i++){
+    const a0 = i * TAU / 72; let s = 0, m = 1e18;
+    for (let k = 0; k < 3; k++){ const a = a0 + k * TAU / 3, d = frac[k] * R, c = clear(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      m = Math.min(m, c); s += c * (k === 2 ? 3 : 1); }
+    const sc = m * 10 + s; if (sc > bestS){ bestS = sc; bestA = a0; } }
+  return frac.map((f, k) => { const a = bestA + k * TAU / 3, d = f * R; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; });
+}
+function forageDropDefaultFoods(c){
+  if (!c || (c.food && c.food.length)) return;
+  for (const [x, y] of forageDefaultFoodPositions(c.W, c.H)){
+    const n = c.food.length; c.def.click(c, x, y);
+    if (c.food.length === n && c.food.length < MAX_FOOD) c.food.push([x, y]); }
+}
+
 // ---------- experiment definitions ----------
 // sa/ra in radians, so = sensor offset px, step px per tick, dep deposit, decay per tick,
 // diff = diffusion mix, fresh = decay of fresh channel, gain = display gain
@@ -138,13 +171,8 @@ const EXPERIMENTS = [
   { key:'forage', label:'FORAGE', sub:'explore phase', hint:'click to drop food · drag food', n:0, showFood:true,
     eq:'∂c/∂t = D∇²c − kc   v = v₀ + χ∇c   Σⱼ Dᵢⱼ/Lᵢⱼ (pᵢ−pⱼ) = sᵢ   dD/dt = α|Q|^μ/(1+|Q|^μ) − γD',
     model:{},
-    // ?seed=N makes the start layout reproducible
-    setup(c){ const qs = new URLSearchParams(location.search), sd = qs.has('seed') ? +qs.get('seed') : (Math.random() * 1e9) | 0, R = rng(sd >>> 0);
-      // one mold at the centre, three foods anywhere on the canvas (uniform; small edge margin, clear of the body and of each other)
-      c.rngSeed = 5; c.seed = [c.W * 0.5, c.H * 0.5]; c.food = []; const m = Math.min(c.W, c.H), mx = Math.max(14, c.W * .05), my = Math.max(14, c.H * .07);
-      for (let k = 0, it = 0; k < 3 && it < 4000; it++){ const x = mx + R() * (c.W - 2 * mx), y = my + R() * (c.H - 2 * my);
-        if (x < c.W * .22 && (y < c.H * .22 || y > c.H * .82)) continue; // keep clear of the title / event-log corners
-        if (Math.hypot(x - c.seed[0], y - c.seed[1]) < m * .2 || c.food.some(f => Math.hypot(f[0] - x, f[1] - y) < m * .14)) continue; c.food.push([x, y]); k++; } },
+    // three default foods at close / mid / far (25 / 50 / 80 % of the min half-dimension), dropped via click()
+    setup(c){ c.rngSeed = 5; c.seed = [c.W * 0.5, c.H * 0.5]; c.food = []; c.pendingDefaultFoods = true; },
     click(c, x, y){ if (typeof forageClick === 'function' && forageClick(c, x, y)) return; if (c.food.length < MAX_FOOD) c.food.push([x, y]); else c.food.shift(), c.food.push([x, y]); },
     readout(c){ const m = c.m, s = c.stats || {};
       const ph = s.phase || 'explore phase'; if (c.subEl && c.subEl.textContent !== ph) c.subEl.textContent = ph;
@@ -671,6 +699,8 @@ class ForageNet {
     const n0 = M.mesh ? 0 : M.tip0, R = this.R;
     if (M.mesh) this.fronts.push(this.mkFront(c.seed[0], c.seed[1], 1e9, true, null));
     for (let i = 0; i < n0; i++) this.tips.push(this.mkTip(this.body, c.seed[0], c.seed[1], TAU * (i + .5 * R()) / n0, null));
+    // tick > 2 so syncFood treats these as user drops (FOOD DROPPED in the log, labels and sfx)
+    if (c.pendingDefaultFoods){ c.pendingDefaultFoods = false; this.tick = 3; forageDropDefaultFoods(c); this.syncFood(c); }
     c.stats = { D: 0, r: 0, rip: 0, act: 1, phase: 'explore phase', occ: [], scent: 0, contact: 0, nf: c.food.length };
   }
   // ---- scent field ------------------------------------------------------------------------
