@@ -10,10 +10,10 @@
     --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:11px;line-height:1.45;
+  html,body{background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:13.2px;line-height:1.45;
     -webkit-font-smoothing:antialiased}
   header{display:flex;justify-content:space-between;align-items:flex-start;padding:14px 18px 12px;border-bottom:1px solid var(--line)}
-  header .l b{font-weight:500;font-size:13px;letter-spacing:.02em}
+  header .l b{font-weight:500;font-size:15.6px;letter-spacing:.02em}
   header .r{text-align:right}
   .dim{color:var(--dim)} .faint{color:var(--faint)}
   main{display:grid;grid-template-columns:1fr 1fr}
@@ -24,11 +24,11 @@
   .ov{position:absolute;pointer-events:none;white-space:pre}
   .tl{top:12px;left:14px} .tr{top:12px;right:14px;text-align:right}
   .bl{bottom:10px;left:14px} .br{bottom:10px;right:14px;text-align:right}
-  .label{font-size:12px;letter-spacing:.06em}
-  .sub{color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-size:10px;margin-top:2px}
+  .label{font-size:14.4px;letter-spacing:.06em}
+  .sub{color:var(--dim);text-transform:uppercase;letter-spacing:.04em;font-size:12px;margin-top:2px}
   .coord,.params{color:var(--dim);font-variant-numeric:tabular-nums}
   .hint{color:var(--dim)}
-  .eq{color:var(--faint);font-size:9.5px;margin-top:3px;letter-spacing:.01em}
+  .eq{color:var(--faint);font-size:11.4px;margin-top:3px;letter-spacing:.01em;white-space:normal;max-width:calc(100vw - 32px)}
   .ast{color:var(--faint)}
   .card.active .label,.card.active .ast{color:var(--accent)}
   .card.active .coord{color:var(--fg)}
@@ -42,6 +42,9 @@
   @media (max-width:820px){
     main{grid-template-columns:1fr}
     .card:nth-child(odd){border-right:none}
+    /* larger type: the hint and the readout no longer share one baseline */
+    .bl{max-width:calc(100vw - 28px)}
+    .br{left:14px;right:auto;text-align:left;bottom:34px;max-width:calc(100vw - 28px)}
   }
 </style>
 </head>
@@ -2199,14 +2202,14 @@ class ForageCPU {
 // ---------------------------------------------------------------------------------
 // event UI: hairline sci-fi callouts narrating each food's state machine (driven by ForageNet food state, not timers)
 // ---------------------------------------------------------------------------------
-const FUI_CSS = `.fui{position:absolute;inset:0;pointer-events:none;font-family:var(--mono);font-size:9.5px;line-height:1.4;color:#fff;font-variant-numeric:tabular-nums}
+const FUI_CSS = `.fui{position:absolute;inset:0;pointer-events:none;font-family:var(--mono);font-size:11.4px;line-height:1.4;color:#fff;font-variant-numeric:tabular-nums}
 .fui svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.fui .bx{position:absolute;border:1px solid #6b6b6b;background:rgba(22,15,13,.78);padding:3px 7px 3px 6px;white-space:pre}
+  .fui .bx{position:absolute;border:1px solid #6b6b6b;background:rgba(22,15,13,.78);padding:3px 7px 3px 6px;white-space:pre-wrap;max-width:calc(100vw - 24px)}
 .fui .bx i{position:absolute;width:3px;height:3px;background:#6b6b6b}
 .fui .bx.on i{background:#E2B33C}
 .fui .bx i.a{left:-2px;top:-2px}.fui .bx i.b{right:-2px;top:-2px}.fui .bx i.c{left:-2px;bottom:-2px}.fui .bx i.d{right:-2px;bottom:-2px}
 .fui .hd{color:#cfcfcf;letter-spacing:.06em}.fui .dn{color:#6b6b6b}.fui .ac{color:#E2B33C}.fui .oo{color:#8a8a8a}
-.fui .car{display:inline-block;width:5px;height:9px;margin-left:3px;vertical-align:-1px;background:#E2B33C;animation:fuiBl 1s steps(2,start) infinite}
+.fui .car{display:inline-block;width:5px;height:10.8px;margin-left:3px;vertical-align:-1px;background:#E2B33C;animation:fuiBl 1s steps(2,start) infinite}
 @keyframes fuiBl{to{visibility:hidden}}
 .fui .bx.chip{padding:1px 5px}
 .fui.live .bx:not(.log){pointer-events:auto;cursor:default}
@@ -2223,12 +2226,12 @@ const FUI_CSS = `.fui{position:absolute;inset:0;pointer-events:none;font-family:
 @keyframes fuiTy{from{max-width:0}to{max-width:56ch}}
 .fui .log .ln:last-child{color:#fff}.fui .log .ln{color:#9a9a9a}
 .fui .bx.ctl{left:50%;bottom:8px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:3px 9px;pointer-events:auto;white-space:nowrap;color:#9a9a9a;letter-spacing:.06em}
-.fui .ctl label{display:flex;align-items:center;gap:5px;cursor:default}.fui .ctl b{font-weight:400;color:#cfcfcf;min-width:24px;text-align:right}
+.fui .ctl label{display:flex;align-items:center;gap:5px;cursor:default}.fui .ctl b{font-weight:400;color:#cfcfcf;min-width:28.8px;text-align:right}
 .fui .ctl input{-webkit-appearance:none;appearance:none;width:58px;height:9px;margin:0;background:transparent;cursor:pointer}
 .fui .ctl input::-webkit-slider-runnable-track{height:1px;background:#6b6b6b}.fui .ctl input::-moz-range-track{height:1px;background:#6b6b6b}
 .fui .ctl input::-webkit-slider-thumb{-webkit-appearance:none;width:5px;height:9px;margin-top:-4px;background:#E2B33C;border:0;border-radius:0}.fui .ctl input::-moz-range-thumb{width:5px;height:9px;background:#E2B33C;border:0;border-radius:0}
-.fui .ctl button{font:inherit;letter-spacing:.06em;color:#cfcfcf;background:none;border:1px solid #6b6b6b;padding:0 6px;cursor:pointer;line-height:13px}
-.fui .ctl button:hover{border-color:#E2B33C;color:#E2B33C}.fui .ctl button.off{color:#6b6b6b}.fui .bx.hid{opacity:0;visibility:hidden;pointer-events:none}.fui .ctl .sep{width:1px;height:11px;background:#6b6b6b}`;
+.fui .ctl button{font:inherit;letter-spacing:.06em;color:#cfcfcf;background:none;border:1px solid #6b6b6b;padding:0 6px;cursor:pointer;line-height:15.6px}
+.fui .ctl button:hover{border-color:#E2B33C;color:#E2B33C}.fui .ctl button.off{color:#6b6b6b}.fui .bx.hid{opacity:0;visibility:hidden;pointer-events:none}.fui .ctl .sep{width:1px;height:13.2px;background:#6b6b6b}`;
 // sound: the AudioContext is only created/resumed inside the first user gesture (autoplay policy); before that every sound is skipped.
 const FUI_AUDIO = { ctx: null, last: 0, mute: false };
 // LABELS ●/○ (control bar radio): off hides the food callouts/chips and their leaders; hovering a food (or its label) still expands it, with the click
@@ -2393,6 +2396,7 @@ const p4 = v => String(Math.max(0, Math.round(v))).padStart(4, '0');
 // bottom stacking: when the control bar would overlap the card's bottom-left hint or bottom-right readout (narrow / tall viewports),
 // lift the bar above them; the event log then sits above the bar if they share columns. At 1600×900 nothing collides → unchanged.
 function fuiStack(c, U, W, H){ const bar = U.bar, on = bar && bar.style.display !== 'none'; let lb = 40;
+  if (!on && W < 820){ for (const e of c.el.querySelectorAll('.ov.bl, .ov.br')){ if (e.offsetHeight) lb = Math.max(lb, H - e.offsetTop + 8); } }
   if (on){ const bw = bar.offsetWidth, bx0 = W / 2 - bw / 2, bx1 = W / 2 + bw / 2; let lift = 8;
     for (const e of c.el.querySelectorAll('.ov.bl, .ov.br')){ if (!e.offsetWidth) continue; const x0 = e.offsetLeft, x1 = x0 + e.offsetWidth; if (x1 > bx0 - 6 && x0 < bx1 + 6) lift = Math.max(lift, H - e.offsetTop + 6); }
     const bb = lift + 'px'; if (bar.style.bottom !== bb) bar.style.bottom = bb;
