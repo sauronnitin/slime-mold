@@ -139,11 +139,14 @@ function buildMaze(W, H){
   return { mask, start: center(0, rows - 1), end: center(cols - 1, 0) };
 }
 
-// default forage foods: close / far / farthest at 25 / 50 / 80 % of the distance from the body
-// (canvas centre) to the nearest edge, 120° apart. The middle tier was previously called "mid".
+// default forage foods: close / far / farthest, 120° apart, from the body (canvas centre)
+// toward the nearest edge. R = min(W, H) / 2. The rings used to be 25 / 50 / 80 % of R.
+// Each one moved out to the midpoint of that ring and the next:
+//   close 37.5% (between old close and old mid), far 65% (between old mid and old farthest),
+//   farthest 92% of R. The outer ring stays 18px inside the canvas and clear of the header,
+//   event log, hint, readout and (when wide enough) the control bar. If 92% has no clear
+//   rotation, it shrinks to the largest radius that does.
 // Each page load rotates the trio at random. ?seed=N replays one layout; reset replays that load's draw.
-// Pellets stay inside the canvas, 18px off every edge, and clear of the header, event log, hint,
-// readout and (when wide enough) the control bar. The 25% tier is what keeps the closest pellet off the origin.
 // forageDropDefaultFoods uses the same click() path as a user drop (labels, log, scent, sound).
 function forageFoodSeed(){
   if (forageFoodSeed.sd != null) return forageFoodSeed.sd;
@@ -152,7 +155,7 @@ function forageFoodSeed(){
   return forageFoodSeed.sd;
 }
 function forageDefaultFoodPositions(W, H){
-  const cx = W * .5, cy = H * .5, R = Math.min(W, H) / 2, frac = [.25, .5, .8], pad = 16;
+  const cx = W * .5, cy = H * .5, R = Math.min(W, H) / 2, pad = 16, closeF = .375, farF = .65;
   const rects = [{ x: 0, y: H - 110, w: Math.min(W, 620), h: 110 }, { x: 0, y: 0, w: Math.min(W, 300), h: 150 },
     { x: W - 160, y: H - 44, w: 160, h: 44 }, { x: W - 220, y: 0, w: 220, h: 44 }];
   if (W >= 640) rects.push({ x: W / 2 - 340, y: 0, w: 680, h: 78 });
@@ -165,17 +168,29 @@ function forageDefaultFoodPositions(W, H){
       const dx = Math.max(r.x - x, 0, x - (r.x + r.w)), dy = Math.max(r.y - y, 0, y - (r.y + r.h));
       d = Math.min(d, Math.hypot(dx, dy)); }
     return d; };
-  const score = a0 => { let s = 0, m = 1e18;
+  const score = (a0, outer) => { const frac = [closeF, farF, outer]; let s = 0, m = 1e18;
     for (let k = 0; k < 3; k++){ const a = a0 + k * TAU / 3, c = clear(cx + Math.cos(a) * frac[k] * R, cy + Math.sin(a) * frac[k] * R);
       m = Math.min(m, c); s += c * (k === 2 ? 3 : 1); }
     return { m, sc: m * 10 + s, a0 }; };
+  // 92% of the way to the nearest edge. clear() is what keeps a pellet 18px inside and off the UI,
+  // so a rotation that would clip is not a candidate. If none survive, the outer ring shrinks.
+  const target = .92;
+  const N = 72, hasClear = outer => { for (let i = 0; i < N; i++) if (score(i * TAU / N, outer).m > 0) return true; return false; };
+  let outer = target;
+  if (!hasClear(target)){
+    let lo = farF, hi = target, best = null;
+    for (let n = 0; n < 20 && hi - lo > 1e-4; n++){
+      const mid = (lo + hi) / 2;
+      if (hasClear(mid)){ best = mid; lo = mid; } else hi = mid; }
+    if (best != null) outer = best;
+  }
   let best = { m: -1e18, sc: -1e18, a0: .35 }; const ok = [];
-  for (let i = 0; i < 72; i++){ const r = score(i * TAU / 72); if (r.sc > best.sc) best = r; if (r.m > 0) ok.push(r.a0); }
+  for (let i = 0; i < N; i++){ const r = score(i * TAU / N, outer); if (r.sc > best.sc) best = r; if (r.m > 0) ok.push(r.a0); }
   // fresh rng from the page seed so reset / resize replay the same draw instead of advancing it
   const rnd = rng(forageFoodSeed());
   let a0 = rnd() * TAU;
-  if (score(a0).m <= 0) a0 = ok.length ? ok[(rnd() * ok.length) | 0] : best.a0;
-  return frac.map((f, k) => { const a = a0 + k * TAU / 3, d = f * R; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; });
+  if (score(a0, outer).m <= 0) a0 = ok.length ? ok[(rnd() * ok.length) | 0] : best.a0;
+  return [closeF, farF, outer].map((f, k) => { const a = a0 + k * TAU / 3, d = f * R; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; });
 }
 function forageDropDefaultFoods(c){
   if (!c || (c.food && c.food.length)) return;
@@ -193,7 +208,7 @@ const EXPERIMENTS = [
   { key:'forage', label:'FORAGE', sub:'explore phase', hint:'click to drop food · drag food', n:0, showFood:true,
     eq:'∂c/∂t = D∇²c − kc   v = v₀ + χ∇c   Σⱼ Dᵢⱼ/Lᵢⱼ (pᵢ−pⱼ) = sᵢ   dD/dt = α|Q|^μ/(1+|Q|^μ) − γD',
     model:{},
-    // three default foods at close / far / farthest (25 / 50 / 80 % of the min half-dimension), dropped via click()
+    // three default foods at close / far / farthest (37.5 / 65 / up to 92 % of the min half-dimension), dropped via click()
     setup(c){ c.rngSeed = 5; c.seed = [c.W * 0.5, c.H * 0.5]; c.food = []; c.pendingDefaultFoods = true; },
     click(c, x, y){ if (typeof forageClick === 'function' && forageClick(c, x, y)) return; if (c.food.length < MAX_FOOD) c.food.push([x, y]); else c.food.shift(), c.food.push([x, y]); if (!c._gcDefaultFoods) gcEvent('food-drop'); },
     readout(c){ const m = c.m, s = c.stats || {};
