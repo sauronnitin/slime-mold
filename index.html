@@ -878,9 +878,10 @@ class ForageNet {
           if (this.cAt(F.c, px, py) < cDet || gn < 1e-12){ gx = f[0] - px; gy = f[1] - py; gn = Math.hypot(gx, gy); } gn = gn || 1; // wave-only: face the food
           cl[b] = v; fw[b] = fss(.15, .6, (gx * ct + gy * st) / gn); } }
       for (let b = 0; b < B; b++){ const on = cl[b] >= cDet ? fw[b] : 0, d = on - gate[b]; gate[b] = Math.max(0, gate[b] + (d > 0 ? gk : 4 * gk) * d - (on ? 0 : 1e-4)); if (on > 0) lit++; }
-      // the touched arc of a food sensed this tick opens now. The gate ease would otherwise hold the attack until a later stage.
-      for (const [, F] of this.foods){ if (F.node >= 0 || F.sx == null || t - F.sensedT > 1) continue; const b0 = Math.round(((Math.atan2(F.sy - fr.cy, F.sx - fr.cx) + TAU) % TAU) / TAU * B) % B;
-        for (let k = -10; k <= 10; k++){ const b = (b0 + k + B) % B, w = .5 + .5 * Math.cos(Math.PI * k / 11); gate[b] = Math.max(gate[b], .85 * w); } }
+      // every detected, not-yet-reached food keeps its own fan open. The chemical gate used to stay shut
+      // until the near food's field was strong, so the margin only advanced toward one food until that one was contacted.
+      for (const [, F] of this.foods){ if (F.node >= 0 || !F.sensedT || F.sx == null) continue; const b0 = Math.round(((Math.atan2(F.sy - fr.cy, F.sx - fr.cx) + TAU) % TAU) / TAU * B) % B;
+        for (let k = -((B / 2) | 0); k <= B / 2; k++){ const w = this.fanW(F, Math.abs(k) * bw, t, M); if (w < .04) continue; gate[(b0 + k + B) % B] = Math.max(gate[(b0 + k + B) % B], .9 * w); } }
       // bud: the instant a food's scent is detected at the margin, a site is laid just outside the touched point (first new node on that side)
       // (eased over budK ticks with a smoothstep profile, so the touched side swells instead of snapping out)
       const budK = Math.max(1, Math.ceil(45 / tp));
@@ -892,7 +893,7 @@ class ForageNet {
         for (let b = 0; b < B; b++){ const th = TAU * b / B; cb[b] = this.cAt(F.c, fr.cx + r[b] * Math.cos(th), fr.cy + r[b] * Math.sin(th)); if (cb[b] > cm) cm = cb[b]; }
         if (cm > F.cf) F.cf = cm; if (!q.open || (M.probe && !M.fan)) continue; const geo = cm < cDet * .5; // field not there yet (far food, wave only): geometric facing
         // log-strength of the signal at the front: faint (≈cDet) → sFloor, strong (≥ 4·cThr) → 1; × strength of the scent when it was first sensed
-        const sg = geo ? 0 : Math.min(1, Math.max(0, (Math.log(cm) - lnD) / (lnS - lnD))), spd = (M.sFloor + (1 - M.sFloor) * sg ** 1.5) * (F.ws == null ? 1 : F.ws); F.sig = sg;
+        const sg = geo ? 0 : Math.min(1, Math.max(0, (Math.log(cm) - lnD) / (lnS - lnD))), spd = Math.max(.55, (M.sFloor + (1 - M.sFloor) * sg ** 1.5) * (F.ws == null ? 1 : F.ws)); F.sig = sg;
         // touch window: the response is centred on the margin point the scent touched first (F.sx,F.sy, which may be a lobe or arm
         // far off the seed→food ray) and widens with time since sensing, so growth starts there and spreads sideways from it.
         // (without it the radial facing term peaks where the seed-ray points at the food, i.e. the part nearest the body centre)
